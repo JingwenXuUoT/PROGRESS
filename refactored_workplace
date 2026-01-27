@@ -1,0 +1,112 @@
+# %% [markdown]
+# # PROGRESS — Refactored analysis notebook
+#
+# This notebook is provided in script (Jupytext-compatible) format so you can:
+# - open it as a `.py` script, or
+# - convert to a notebook (`jupytext --to ipynb PROGRESS_Proj_refactored.py`), or
+# - paste cells into a Jupyter/Colab notebook.
+#
+# The workflow is modular:
+# 1. Create/import helper module `progress/refactor.py` (already included in this repo)
+# 2. Load data
+# 3. Clean / parse times
+# 4. Fill SDs and compute standardized change + SE
+# 5. Pool by group and plot
+#
+# Notes:
+# - Update DATA_FILE to point to your Excel file before running.
+# - The helper module is imported from `progress/refactor.py`.
+# %% 
+# Cell: write progress/refactor.py to disk (optional)
+# If you already committed progress/refactor.py to the repo, you can skip running this cell.
+import os
+os.makedirs('progress', exist_ok=True)
+module_path = os.path.join('progress', 'refactor.py')
+if not os.path.exists(module_path):
+    # Write the module content to disk (contents are included in the separate file block)
+    print("progress/refactor.py not found on disk. Please ensure the file is created from the provided file block.")
+else:
+    print("progress/refactor.py already exists. Proceeding to import.")
+
+# %% 
+# Cell: imports and module import
+import sys
+sys.path.append('.')
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from progress import refactor
+print("Imported refactor module. Available functions:", [n for n in dir(refactor) if not n.startswith('_')][:20])
+
+# %%
+# Parameters: update path to your file if needed
+DATA_FILE = "/content/drive/MyDrive/Colab Notebooks/SR1 Input_Output_0722.xlsx"  # <-- change if required
+SHEET = "Raw Scores - Cohort specific"
+
+# %% 
+# 1) Load raw data
+raw = refactor.load_data(DATA_FILE, sheet_name=SHEET)
+print(f"Loaded raw data shape: {raw.shape}")
+# Display first rows for quick sanity check
+display(raw.head())
+
+# %% 
+# 2) Basic cleanup (label standardization, drop verbose columns)
+df = raw.copy()
+df = refactor.basic_column_cleanup(df)
+print("Columns after basic cleanup:", df.columns.tolist()[:40])
+
+# %% 
+# 3) Parse Baseline and Last FU times into days
+df = refactor.compute_baseline_and_followup_times(df)
+print("Example BaselineTime(days) and LastFUTime(days):")
+display(df[['BaselineTime(days)', 'LastFUTime(days)']].head())
+
+# %% 
+# 4) Ensure SD numeric and impute missing SD values
+df = refactor.ensure_numeric_and_fill_sd(df)
+print("BL SD sample values:")
+display(df['BL SD'].head())
+
+# %% 
+# 5) Compute standardized rate-of-change and time interval
+df = refactor.compute_rate_of_change(df)
+print("Rate of Change and sample time_interval column presence:")
+display(df[['Rate of Change']].head())
+
+# %% 
+# 6) Compute SE of the standardized change
+df = refactor.compute_se_of_standardized_change(df)
+print("Computed SE Rate (sample):")
+display(df[['SE Rate']].head())
+
+# %% 
+# 7) Pool by Severity (random-effects) and show results
+pooled = refactor.pooled_by_group(df, group_col='Severity')
+print("Pooled results by Severity:")
+display(pooled)
+
+# %% 
+# 8) Plot individual points and pooled effects with asymmetric CIs
+refactor.plot_by_severity_scatter_with_ci(df, pooled_df=pooled, title="Daily Rate of Change with 95% CI by Severity")
+
+# %% 
+# 9) Optionally group Moderate-Severe + Severe and re-run pooling/plotting
+mod_df = df.copy()
+mod_df['Severity'] = mod_df['Severity'].replace({'Moderate-Severe': 'ModSev+Sev', 'Severe': 'ModSev+Sev'})
+pooled_grouped = refactor.pooled_by_group(mod_df, group_col='Severity')
+print("Pooled results after grouping ModSev+Sev:")
+display(pooled_grouped)
+refactor.plot_by_severity_scatter_with_ci(mod_df, pooled_df=pooled_grouped, title="Grouped Severity: ModSev+Sev")
+
+# %% 
+# 10) Save cleaned and computed dataset to disk for reproducibility
+os.makedirs('progress', exist_ok=True)
+df.to_csv('progress/cleaned_computed.csv', index=False)
+print("Saved cleaned data to progress/cleaned_computed.csv")
+
+# %% [markdown]
+# Notes & next steps
+# - If you want this as a native `.ipynb`, run: `jupytext --to ipynb PROGRESS_Proj_refactored.py` (requires jupytext).
+# - Consider adding unit tests for `parse_time_to_days` and `compute_se_of_standardized_change`.
+# - If you'd like, I can produce the native .ipynb file or commit `progress/refactor.py` into your repository for direct import.
